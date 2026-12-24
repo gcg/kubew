@@ -213,3 +213,13 @@ func TestSince(t *testing.T) {
 		}
 	}
 }
+
+func TestLongVersionsAreShortenedKeepingTheHash(t *testing.T) {
+	m := newModel(&clock{}, "default/api")
+	m = send(m, fetchedMsg{snap: snapshot(t, "prod", svc{name: "api", desired: 10, available: 10,
+		old: "preview_fix-search-index-dri_e2c837a9", tag: "preview_fix-gs-search-index_95578770"})})
+	want := "preview_fix…e2c837a9 → preview_fix…95578770"
+	if got := line(t, m, "api"); !strings.Contains(got, want) {
+		t.Errorf("row = %q, want %q", got, want)
+	}
+}
