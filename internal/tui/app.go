@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gcg/kubew/internal/config"
 	"github.com/gcg/kubew/internal/deploy"
 	"github.com/gcg/kubew/internal/kube"
@@ -131,12 +132,43 @@ func (m *Model) fetched(msg fetchedMsg) {
 }
 
 func (m Model) View() tea.View {
-	lines := []string{m.header(), ""}
-	for i, r := range m.rows() {
-		lines = append(lines, m.renderRow(r, i == m.cursor))
+	width, height := m.width, m.height
+	if width == 0 { // before the first size message
+		width, height = 80, 24
 	}
-	lines = append(lines, "", m.footer())
-	v := tea.NewView(strings.Join(lines, "\n"))
+	inner := width - 2 - 2*paneHorizontalPadding(width)
+	title, meta := bold.Render("kubew"), muted.Render("loading")
+	var head []string
+
+	if !m.synced.IsZero() {
+		meta = muted.Render("synced " + age(m.now().Sub(m.synced)) + " ago")
+		cluster := kube.ShortContext(m.snap.Context)
+		if height >= len(m.cfg.Services)+12 { // short panes keep the rows, not the art
+			for _, l := range banner(cluster, inner) {
+				head = append(head, center(muted.Bold(true).Render(l), inner))
+			}
+		}
+		head = append(head, center(muted.Render(cluster), inner), "")
+	}
+	head = append(head, m.section(inner))
+
+	var list []string
+	cursorEnd := 0
+	for i, r := range m.rows() {
+		list = append(list, m.renderRow(r, i == m.cursor, width, inner)...)
+		if i == m.cursor {
+			cursorEnd = len(list)
+		}
+	}
+	// Scroll just far enough to keep the cursor row on screen.
+	room := max(height-1-2-len(head), 1)
+	if len(list) > room {
+		start := max(cursorEnd-room, 0)
+		list = list[start:min(start+room, len(list))]
+	}
+
+	body := strings.Join(append(head, list...), "\n")
+	v := tea.NewView(renderTitledPane(title, meta, body, width, height-1) + "\n" + ansi.Truncate("  "+m.footer(), width, "…"))
 	v.AltScreen = true
 	return v
 }
