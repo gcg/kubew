@@ -1,0 +1,53 @@
+# kubew
+
+A terminal pane that shows which version each of your Kubernetes deployments is running, on how many pods, and whether it is deploying right now.
+
+![kubew watching a rollout](docs/screenshots/tui-dark.png)
+
+## Requirements
+
+`kubectl`, logged in to your cluster. kubew uses the current context and only reads from it.
+
+## Install
+
+```sh
+go install github.com/gcg/kubew/cmd/kubew@latest
+```
+
+Or from a checkout: `make install`.
+
+## Use
+
+Run `kubew`. It refreshes every 3 seconds.
+
+| Key | Action |
+|---|---|
+| `j` / `k` | move |
+| `s` | choose which services to track (`space` toggles, `enter` saves, `esc` cancels) |
+| `r` | refresh now |
+| `q` | quit |
+
+## Colors
+
+| Look | Meaning |
+|---|---|
+| green `●` | stable |
+| yellow spinner | deploying: the service and the outgoing version |
+| blue | the incoming version |
+| red `✖` | rollout failed, no pods available, or pods missing for over a minute |
+| grey `○` | scaled to zero, or not found in the cluster |
+
+If `kubectl` fails, the last data stays on screen, dimmed, with the error at the bottom. Data more than 18 seconds old is dimmed too.
+
+In panes 110 columns or wider, a rollout also shows a progress bar.
+
+## Configuration
+
+`~/.config/kubew/config.yaml`, written by the `s` screen:
+
+```yaml
+services:
+  - default/api
+  - default/sdk
+  - default/widget
+```
