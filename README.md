@@ -18,7 +18,7 @@ Or from a checkout: `make install`.
 
 ## Use
 
-Run `kubew`. It refreshes every 3 seconds.
+Run `kubew`. On the first launch it asks which services to track. It refreshes every 3 seconds.
 
 | Key | Action |
 |---|---|
@@ -47,7 +47,6 @@ In panes 110 columns or wider, a rollout also shows a progress bar.
 
 ```yaml
 services:
-  - default/api
-  - default/sdk
-  - default/widget
+  - default/web
+  - default/auth
 ```

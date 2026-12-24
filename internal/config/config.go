@@ -24,11 +24,11 @@ func Path() (string, error) {
 	return filepath.Join(home, ".config", "kubew", "config.yaml"), nil
 }
 
-// Load reads the config; a missing file gives the defaults.
+// Load reads the config; a missing file tracks nothing.
 func Load(path string) (Config, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{Services: []string{"default/api", "default/sdk", "default/widget"}}, nil
+		return Config{}, nil
 	}
 	if err != nil {
 		return Config{}, err

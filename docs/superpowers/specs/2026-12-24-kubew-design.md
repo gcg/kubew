@@ -40,11 +40,10 @@ The 60-second grace period keeps autoscaling from flashing red. A restart with t
 
 ## Screen
 
-Same visual language as `ghp`: rounded frame with the title and freshness in the top border, the cluster name in the half-block banner, a section header with a count, and a key bar underneath.
+Same visual language as `ghp`: rounded frame with `context: <cluster>` and freshness in the top border, a section header with a count, and a key bar underneath.
 
 ```text
-╭─ kubew ─────────────────────────────────────────── synced 2s ago ─╮
-│                    ▄ half-block cluster name ▄                    │
+╭─ context: my-cluster ─────────────────────────────── synced 2s ago ─╮
 │                                                                   │
 │  SERVICES (3) · 1 deploying ───────────────────────────────────── │
 │  ● api       v1.4.11                                     10/10  │
@@ -57,11 +56,11 @@ Same visual language as `ghp`: rounded frame with the title and freshness in the
 - The rollout bar shows updated, available pods out of desired: blue for new, yellow for the rest.
 - Colors are the terminal's ANSI colors, so dark and light themes both work, as in `ghp`.
 - The context `gke_<project>_<region>_<cluster>` is shortened to `<cluster>`.
-- Narrow panes drop the bar first, then the banner. A list longer than the pane scrolls.
+- Narrow panes drop the bar and shorten the freshness label. A list longer than the pane scrolls.
 
 ## Choosing services
 
-`s` lists every deployment in the cluster; space toggles, enter saves. The choice is written atomically to `~/.config/kubew/config.yaml` as `namespace/name`. Without a config file, `api`, `sdk` and `widget` in `default` are tracked. A tracked deployment missing from the cluster shows as muted "not found".
+`s` lists every deployment in the cluster; space toggles, enter saves. The choice is written atomically to `~/.config/kubew/config.yaml` as `namespace/name`. Nothing is tracked by default: with no services saved, this screen opens on launch. A tracked deployment missing from the cluster shows as muted "not found".
 
 ## Errors
 
@@ -73,4 +72,4 @@ Go 1.27, Charm libraries at their latest stable versions from `charm.land`, and 
 
 ## Left to the builder
 
-Package layout, exact spacing, spinner frames, and copying `ghp`'s frame and banner code.
+Package layout, exact spacing, spinner frames, and copying `ghp`'s frame code.
