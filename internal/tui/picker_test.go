@@ -80,3 +80,27 @@ func TestPickerNeedsData(t *testing.T) {
 		t.Error("picker opened before the first fetch")
 	}
 }
+
+func TestPickerOpensOnFirstLaunchOnly(t *testing.T) {
+	m := newModel(&clock{})
+	snap := snapshot(t, "prod", api)
+	m = send(m, fetchedMsg{snap: snap})
+	if got := line(t, m, "default/api"); !strings.Contains(got, "[ ] default/api") {
+		t.Fatalf("picker not open: %q", got)
+	}
+	m = send(send(m, keyEsc), fetchedMsg{snap: snap})
+	out := view(m)
+	if strings.Contains(out, "[ ]") {
+		t.Errorf("picker reopened after esc:\n%s", out)
+	}
+	if !strings.Contains(out, "No services tracked. Press s to choose.") {
+		t.Errorf("no hint:\n%s", out)
+	}
+}
+
+func TestPickerStaysClosedWhenServicesAreSaved(t *testing.T) {
+	m := send(newModel(&clock{}, "default/api"), fetchedMsg{snap: snapshot(t, "prod", api)})
+	if strings.Contains(view(m), "[x]") {
+		t.Error("picker opened")
+	}
+}

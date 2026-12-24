@@ -161,7 +161,7 @@ func TestMissingPodsTurnRedAfterGrace(t *testing.T) {
 		t.Errorf("after switch: %q", got)
 	}
 	if !strings.Contains(view(m), "staging") || strings.Contains(view(m), "prod") {
-		t.Errorf("banner not switched:\n%s", view(m))
+		t.Errorf("title not switched:\n%s", view(m))
 	}
 }
 

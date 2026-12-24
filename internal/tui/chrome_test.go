@@ -34,7 +34,7 @@ func TestLayoutFitsEveryWidth(t *testing.T) {
 				t.Errorf("width %d: line is %d wide: %q", width, w, l)
 			}
 		}
-		for _, want := range []string{"kubew", "synced 2s ago", "example-eu-1", "SERVICES (3) · 1 deploying", "v1.4.11 → v1.4.12", "10/10"} {
+		for _, want := range []string{"context: example-eu-1", "2s ago", "SERVICES (3) · 1 deploying", "v1.4.11 → v1.4.12", "10/10"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("width %d: missing %q in:\n%s", width, want, out)
 			}
@@ -42,8 +42,11 @@ func TestLayoutFitsEveryWidth(t *testing.T) {
 		if got := strings.Contains(out, "3 new · 7 old"); got != (width >= 110) {
 			t.Errorf("width %d: bar shown = %v\n%s", width, got, out)
 		}
-		if got := strings.Contains(out, "█"); got != (width >= 80) {
-			t.Errorf("width %d: banner shown = %v\n%s", width, got, out)
+		if strings.ContainsAny(out, "█▀▄") || strings.Count(out, "example-eu-1") != 1 {
+			t.Errorf("width %d: cluster should appear once, with no banner:\n%s", width, out)
+		}
+		if top := strings.Split(out, "\n")[0]; !strings.Contains(top, "context: example-eu-1") || strings.Contains(top, "kubew") {
+			t.Errorf("width %d: title = %q", width, top)
 		}
 	}
 }

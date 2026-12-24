@@ -157,10 +157,6 @@ func (m Model) section(width int) string {
 	return out + " " + muted.Render(strings.Repeat("─", max(width-lipgloss.Width(out)-1, 0)))
 }
 
-func center(s string, width int) string {
-	return strings.Repeat(" ", max((width-lipgloss.Width(s))/2, 0)) + s
-}
-
 func age(d time.Duration) string {
 	if d < time.Minute {
 		return fmt.Sprintf("%ds", int(d.Seconds()))

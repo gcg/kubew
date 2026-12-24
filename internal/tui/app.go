@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/gcg/kubew/internal/config"
 	"github.com/gcg/kubew/internal/deploy"
@@ -125,7 +126,11 @@ func (m *Model) fetched(msg fetchedMsg) {
 	if msg.snap.Context != m.snap.Context {
 		m.missing = map[string]time.Time{}
 	}
+	first := m.synced.IsZero()
 	m.snap, m.synced = msg.snap, m.now()
+	if first && len(m.cfg.Services) == 0 {
+		m.picker = m.newPicker()
+	}
 	for _, d := range m.snap.Deployments {
 		key := d.Namespace + "/" + d.Name
 		if d.Available >= d.Desired {
@@ -142,19 +147,16 @@ func (m Model) View() tea.View {
 		width, height = 80, 24
 	}
 	inner := width - 2 - 2*paneHorizontalPadding(width)
-	title, meta := bold.Render("kubew"), muted.Render("loading")
-	var head []string
-
+	title, meta := muted.Render("context: …"), muted.Render("loading")
 	if !m.synced.IsZero() {
-		meta = muted.Render("synced " + age(m.now().Sub(m.synced)) + " ago")
-		cluster := kube.ShortContext(m.snap.Context)
-		if height >= len(m.cfg.Services)+12 { // short panes keep the rows, not the art
-			for _, l := range banner(cluster, inner) {
-				head = append(head, center(muted.Bold(true).Render(l), inner))
-			}
+		title = muted.Render("context: ") + bold.Render(kube.ShortContext(m.snap.Context))
+		since := age(m.now().Sub(m.synced)) + " ago"
+		meta = muted.Render("synced " + since)
+		if lipgloss.Width(title)+lipgloss.Width(meta)+9 > width { // keep the context whole
+			meta = muted.Render(since)
 		}
-		head = append(head, center(muted.Render(cluster), inner), "")
 	}
+	head := []string{""}
 	var list []string
 	cursorEnd := 0
 	if m.picker != nil {
@@ -162,6 +164,9 @@ func (m Model) View() tea.View {
 		list, cursorEnd = m.picker.lines()
 	} else {
 		head = append(head, m.section(inner))
+		if len(m.cfg.Services) == 0 && !m.synced.IsZero() {
+			list = append(list, muted.Render("  No services tracked. Press s to choose."))
+		}
 		for i, r := range m.rows() {
 			list = append(list, m.renderRow(r, i == m.cursor, width, inner)...)
 			if i == m.cursor {

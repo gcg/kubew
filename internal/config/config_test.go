@@ -7,10 +7,9 @@ import (
 	"testing"
 )
 
-func TestMissingFileGivesDefaults(t *testing.T) {
+func TestMissingFileTracksNothing(t *testing.T) {
 	c, err := Load(filepath.Join(t.TempDir(), "none.yaml"))
-	want := []string{"default/api", "default/sdk", "default/widget"}
-	if err != nil || !slices.Equal(c.Services, want) {
+	if err != nil || len(c.Services) != 0 {
 		t.Errorf("got %v, %v", c.Services, err)
 	}
 }
