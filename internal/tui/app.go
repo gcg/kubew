@@ -40,6 +40,7 @@ type Model struct {
 	missing  map[string]time.Time // since when a deployment has had too few pods
 
 	cursor, frame, width, height int
+	picker                       *picker // nil while the list is showing
 }
 
 func New(run kube.Runner, cfg config.Config, cfgPath string, now func() time.Time) Model {
@@ -96,15 +97,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case fetchedMsg:
 		m.fetched(msg)
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
+		switch key := msg.String(); {
+		case key == "q" || key == "ctrl+c":
 			return m, tea.Quit
-		case "r":
+		case m.picker != nil:
+			m.pick(key)
+		case key == "s" && !m.synced.IsZero():
+			m.picker = m.newPicker()
+		case key == "r":
 			cmd := m.startFetch()
 			return m, cmd
-		case "j", "down":
+		case key == "j" || key == "down":
 			m.cursor = min(m.cursor+1, max(len(m.cfg.Services)-1, 0))
-		case "k", "up":
+		case key == "k" || key == "up":
 			m.cursor = max(m.cursor-1, 0)
 		}
 	}
@@ -150,14 +155,18 @@ func (m Model) View() tea.View {
 		}
 		head = append(head, center(muted.Render(cluster), inner), "")
 	}
-	head = append(head, m.section(inner))
-
 	var list []string
 	cursorEnd := 0
-	for i, r := range m.rows() {
-		list = append(list, m.renderRow(r, i == m.cursor, width, inner)...)
-		if i == m.cursor {
-			cursorEnd = len(list)
+	if m.picker != nil {
+		head = append(head, muted.Bold(true).Render("CHOOSE SERVICES"))
+		list, cursorEnd = m.picker.lines()
+	} else {
+		head = append(head, m.section(inner))
+		for i, r := range m.rows() {
+			list = append(list, m.renderRow(r, i == m.cursor, width, inner)...)
+			if i == m.cursor {
+				cursorEnd = len(list)
+			}
 		}
 	}
 	// Scroll just far enough to keep the cursor row on screen.

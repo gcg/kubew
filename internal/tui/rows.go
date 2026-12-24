@@ -169,9 +169,15 @@ func age(d time.Duration) string {
 }
 
 func (m Model) footer() string {
+	key := func(k, label string) string { return bold.Render(k) + " " + muted.Render(label) }
+	if m.picker != nil {
+		if m.picker.err != nil {
+			return broken.Render("not saved: " + m.picker.err.Error())
+		}
+		return strings.Join([]string{key("j/k", "move"), key("space", "toggle"), key("enter", "save"), key("esc", "cancel")}, "  ")
+	}
 	if m.err != nil {
 		return broken.Render(m.err.Error())
 	}
-	key := func(k, label string) string { return bold.Render(k) + " " + muted.Render(label) }
 	return strings.Join([]string{key("j/k", "move"), key("s", "services"), key("r", "refresh"), key("q", "quit")}, "  ")
 }
