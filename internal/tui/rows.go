@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gcg/kubew/internal/deploy"
-	"github.com/gcg/kubew/internal/kube"
 )
 
 var (
@@ -51,7 +51,8 @@ func (m Model) rows() []row {
 	return out
 }
 
-func (m Model) renderRow(r row, selected bool) string {
+// renderRow returns one line, or two when the pane is too narrow for the pods.
+func (m Model) renderRow(r row, selected bool, width, inner int) []string {
 	nameWidth := 0
 	for _, key := range m.cfg.Services {
 		nameWidth = max(nameWidth, lipgloss.Width(strings.TrimPrefix(key, "default/")))
@@ -66,9 +67,9 @@ func (m Model) renderRow(r row, selected bool) string {
 	var version, pods string
 	switch {
 	case m.synced.IsZero():
-		return cursor + muted.Render("○ "+name+"  …")
+		return []string{cursor + muted.Render("○ "+name+"  …")}
 	case r.d == nil:
-		return cursor + muted.Render("○ "+name+"  not found")
+		return []string{cursor + muted.Render("○ "+name+"  not found")}
 	default:
 		version, pods = r.d.Version, fmt.Sprintf("%d/%d", r.d.Available, r.d.Desired)
 	}
@@ -85,10 +86,9 @@ func (m Model) renderRow(r row, selected bool) string {
 		nameStyle = nameStyle.Bold(true)
 	}
 
-	const versionWidth = 30
-	width, shown := lipgloss.Width(version), versionStyle.Render(version)
+	versionWidth, shown := lipgloss.Width(version), versionStyle.Render(version)
 	if r.d.OldVersion != "" {
-		width = lipgloss.Width(r.d.OldVersion + " → " + version)
+		versionWidth = lipgloss.Width(r.d.OldVersion + " → " + version)
 		next := incoming
 		if r.state == deploy.Failed {
 			next = broken
@@ -97,22 +97,68 @@ func (m Model) renderRow(r row, selected bool) string {
 	} else if r.state == deploy.Deploying {
 		shown = incoming.Render(version)
 	}
-	shown += strings.Repeat(" ", max(versionWidth-width, 1))
+	shown += strings.Repeat(" ", max(m.versionWidth()-versionWidth, 0))
 
-	out := style.Render(icon) + " " + nameStyle.Render(name) + "  " + shown + pods
+	// Same threshold as ghp and promptbook for a wide pane.
+	if width >= 110 && r.d.OldPods > 0 {
+		pods = rolloutBar(r.d.NewPods, r.d.Desired) + "  " +
+			incoming.Render(fmt.Sprintf("%d new", r.d.NewPods)) + muted.Render(" · ") +
+			outgoing.Render(fmt.Sprintf("%d old", r.d.OldPods))
+	}
+	out := style.Render(icon) + " " + nameStyle.Render(name) + "  " + shown
 	// Old data must not look current, whether the fetch failed or is still hanging.
 	if m.err != nil || m.now().Sub(m.synced) > fetchTimeout+pollEvery {
-		out = staleRow.Render(icon + " " + name + "  " + strings.TrimSpace(r.d.OldVersion+" "+version) + "  " + pods)
+		out = staleRow.Render(icon + " " + name + "  " + strings.TrimSpace(r.d.OldVersion+" "+version))
+		pods = staleRow.Render(ansi.Strip(pods))
 	}
-	return cursor + out
+	out = cursor + out
+	if lipgloss.Width(out)+2+lipgloss.Width(pods) <= inner {
+		return []string{out + "  " + pods}
+	}
+	return []string{out, "    " + pods}
 }
 
-func (m Model) header() string {
-	out := bold.Render("kubew")
-	if m.synced.IsZero() {
-		return out + muted.Render(" · loading")
+func (m Model) versionWidth() int {
+	w := 0
+	for _, r := range m.rows() {
+		if r.d == nil {
+			continue
+		}
+		v := r.d.Version
+		if r.d.OldVersion != "" {
+			v = r.d.OldVersion + " → " + v
+		}
+		w = max(w, lipgloss.Width(v))
 	}
-	return out + muted.Render(" · ") + kube.ShortContext(m.snap.Context) + muted.Render(" · synced "+age(m.now().Sub(m.synced))+" ago")
+	return w
+}
+
+// rolloutBar is ten cells: blue for new pods, yellow for the rest.
+func rolloutBar(newPods, desired int) string {
+	filled := 0
+	if desired > 0 {
+		filled = min(newPods*10/desired, 10)
+	}
+	return incoming.Render(strings.Repeat("━", filled)) + outgoing.Render(strings.Repeat("━", 10-filled))
+}
+
+// section is the "SERVICES (n) · m deploying ───" line.
+func (m Model) section(width int) string {
+	deploying := 0
+	for _, r := range m.rows() {
+		if r.d != nil && r.state == deploy.Deploying {
+			deploying++
+		}
+	}
+	out := muted.Bold(true).Render("SERVICES") + muted.Render(fmt.Sprintf(" (%d)", len(m.cfg.Services)))
+	if deploying > 0 {
+		out += muted.Render(" · ") + outgoing.Render(fmt.Sprintf("%d deploying", deploying))
+	}
+	return out + " " + muted.Render(strings.Repeat("─", max(width-lipgloss.Width(out)-1, 0)))
+}
+
+func center(s string, width int) string {
+	return strings.Repeat(" ", max((width-lipgloss.Width(s))/2, 0)) + s
 }
 
 func age(d time.Duration) string {
@@ -127,5 +173,5 @@ func (m Model) footer() string {
 		return broken.Render(m.err.Error())
 	}
 	key := func(k, label string) string { return bold.Render(k) + " " + muted.Render(label) }
-	return strings.Join([]string{key("j/k", "move"), key("r", "refresh"), key("q", "quit")}, "  ")
+	return strings.Join([]string{key("j/k", "move"), key("s", "services"), key("r", "refresh"), key("q", "quit")}, "  ")
 }
