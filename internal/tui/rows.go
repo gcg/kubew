@@ -99,11 +99,21 @@ func (m Model) renderRow(r row, selected bool, width, inner int) []string {
 	}
 	shown += strings.Repeat(" ", max(m.versionWidth()-versionWidth, 0))
 
+	// Padded so the ages line up; a rollout bar is wider and simply pushes its own age out.
+	podsWidth := 0
+	for _, other := range m.rows() {
+		if other.d != nil {
+			podsWidth = max(podsWidth, len(fmt.Sprintf("%d/%d", other.d.Available, other.d.Desired)))
+		}
+	}
 	// Same threshold as ghp and promptbook for a wide pane.
 	if width >= 110 && r.d.OldPods > 0 {
 		pods = rolloutBar(r.d.NewPods, r.d.Desired) + "  " +
 			incoming.Render(fmt.Sprintf("%d new", r.d.NewPods)) + muted.Render(" · ") +
 			outgoing.Render(fmt.Sprintf("%d old", r.d.OldPods))
+	}
+	if !r.d.Deployed.IsZero() {
+		pods += strings.Repeat(" ", max(podsWidth-lipgloss.Width(pods), 0)) + "  " + muted.Render(since(m.now().Sub(r.d.Deployed)))
 	}
 	out := style.Render(icon) + " " + nameStyle.Render(name) + "  " + shown
 	// Old data must not look current, whether the fetch failed or is still hanging.
@@ -162,6 +172,24 @@ func age(d time.Duration) string {
 		return fmt.Sprintf("%ds", int(d.Seconds()))
 	}
 	return fmt.Sprintf("%dm", int(d.Minutes()))
+}
+
+// since is how long ago something happened, in its largest whole unit.
+func since(d time.Duration) string {
+	d = max(d, 0) // the cluster clock can be ahead of this one
+	n, unit := int(d/time.Second), "second"
+	switch {
+	case d >= 24*time.Hour:
+		n, unit = int(d/(24*time.Hour)), "day"
+	case d >= time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	case d >= time.Minute:
+		n, unit = int(d/time.Minute), "minute"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s ago", n, unit)
 }
 
 func (m Model) footer() string {

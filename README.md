@@ -1,6 +1,6 @@
 # kubew
 
-A terminal pane that shows which version each of your Kubernetes deployments is running, on how many pods, and whether it is deploying right now.
+A terminal pane that shows which version each of your Kubernetes deployments is running, on how many pods, how long ago that version went out, and whether it is deploying right now.
 
 ![kubew watching a rollout](docs/screenshots/tui-dark.png)
 
@@ -38,6 +38,8 @@ Run `kubew`. On the first launch it asks which services to track. It refreshes e
 | grey `○` | scaled to zero, or not found in the cluster |
 
 If `kubectl` fails, the last data stays on screen, dimmed, with the error at the bottom. Data more than 18 seconds old is dimmed too.
+
+The last column is the age of the current version's ReplicaSet. A restart starts it over; a rollback to an earlier ReplicaSet shows when that one was first created.
 
 In panes 110 columns or wider, a rollout also shows a progress bar.
 

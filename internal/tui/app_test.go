@@ -186,3 +186,30 @@ func TestRowsDimWhenAFetchHangs(t *testing.T) {
 		t.Error("19s old data still painted green")
 	}
 }
+
+func TestRowsShowHowLongAgoTheVersionWentOut(t *testing.T) {
+	c := &clock{}
+	m := newModel(c, "default/api")
+	snap := snapshot(t, "prod", api)
+	snap.Deployments[0].Deployed = c.now().Add(-49 * time.Hour)
+	m = send(m, fetchedMsg{snap: snap})
+	if got := line(t, m, "api"); !strings.Contains(got, "10/10 2 days ago") {
+		t.Errorf("row = %q", got)
+	}
+}
+
+func TestSince(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		-time.Second:     "0 seconds ago",
+		time.Second:      "1 second ago",
+		10 * time.Second: "10 seconds ago",
+		90 * time.Second: "1 minute ago",
+		3 * time.Hour:    "3 hours ago",
+		24 * time.Hour:   "1 day ago",
+		49 * time.Hour:   "2 days ago",
+	} {
+		if got := since(d); got != want {
+			t.Errorf("since(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
