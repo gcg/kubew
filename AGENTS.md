@@ -8,7 +8,11 @@
 
 ```text
 cmd/kubew/               # Binary entrypoint
-internal/                # Packages, listed here as they are added
+internal/
+  deploy/                # kubectl JSON -> version, pod counts and rollout state
+  kube/                  # Injectable kubectl runner; the only package that runs processes
+  config/                # Tracked services, written atomically
+  tui/                   # Bubble Tea screen, rows, frame, banner, service picker
 docs/                    # TUI screenshots
 ```
 
