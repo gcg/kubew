@@ -92,6 +92,20 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseDeployedIsWhenTheCurrentReplicaSetWasCreated(t *testing.T) {
+	at := func(s, when string) string {
+		return strings.Replace(s, `"metadata":{`, `"metadata":{"creationTimestamp":"`+when+`",`, 1)
+	}
+	got, err := Parse(list(dep("v2", 1, 1, 1, 1, "NewReplicaSetAvailable"),
+		at(rs("v1", 1, 0, 0), "2026-01-01T00:00:00Z"), at(rs("v2", 2, 1, 1), "2026-02-03T04:05:06Z")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC); !got[0].Deployed.Equal(want) {
+		t.Errorf("Deployed = %v, want %v", got[0].Deployed, want)
+	}
+}
+
 func TestParsePicksContainerNamedLikeDeploymentAndSorts(t *testing.T) {
 	item := func(ns, name string) string {
 		return fmt.Sprintf(`{"kind":"Deployment","metadata":{"name":"%s","namespace":"%s"},

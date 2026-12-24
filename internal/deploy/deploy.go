@@ -28,7 +28,8 @@ type Deployment struct {
 	Namespace, Name     string
 	Version, OldVersion string // OldVersion is "" unless old pods remain
 	Desired, Available  int
-	NewPods, OldPods    int // NewPods counts available pods of the current version
+	NewPods, OldPods    int       // NewPods counts available pods of the current version
+	Deployed            time.Time // when the current version's ReplicaSet was created
 	rollingOut, failed  bool
 }
 
@@ -63,9 +64,10 @@ func Version(image string) string {
 type object struct {
 	Kind     string
 	Metadata struct {
-		Name, Namespace string
-		Annotations     map[string]string
-		OwnerReferences []struct{ Kind, Name string }
+		Name, Namespace   string
+		CreationTimestamp time.Time
+		Annotations       map[string]string
+		OwnerReferences   []struct{ Kind, Name string }
 	}
 	Spec struct {
 		Replicas int
@@ -147,6 +149,7 @@ func build(o object, sets []object) Deployment {
 	for _, s := range sets {
 		if !current && s.image(name) == image {
 			current = true
+			d.Deployed = s.Metadata.CreationTimestamp
 			d.NewPods = min(s.Status.AvailableReplicas, d.Desired)
 			continue
 		}
