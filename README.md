@@ -10,6 +10,14 @@ A terminal pane that shows which version each of your Kubernetes deployments is 
 
 ## Install
 
+With Homebrew (macOS and Linux):
+
+```sh
+brew install gcg/tap/kubew
+```
+
+Or download a binary from [GitHub Releases](https://github.com/gcg/kubew/releases), or use Go:
+
 ```sh
 go install github.com/gcg/kubew/cmd/kubew@latest
 ```
