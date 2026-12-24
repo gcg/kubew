@@ -1,0 +1,142 @@
+// Package tui is the Bubble Tea screen.
+package tui
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/gcg/kubew/internal/config"
+	"github.com/gcg/kubew/internal/deploy"
+	"github.com/gcg/kubew/internal/kube"
+)
+
+const (
+	pollEvery    = 3 * time.Second
+	fetchTimeout = 15 * time.Second
+)
+
+type (
+	fetchedMsg struct {
+		snap kube.Snapshot
+		err  error
+	}
+	pollMsg struct{}
+	animMsg struct{}
+)
+
+type Model struct {
+	run     kube.Runner
+	cfg     config.Config
+	cfgPath string
+	now     func() time.Time
+
+	snap     kube.Snapshot
+	synced   time.Time // last successful fetch
+	err      error
+	fetching bool
+	missing  map[string]time.Time // since when a deployment has had too few pods
+
+	cursor, frame, width, height int
+}
+
+func New(run kube.Runner, cfg config.Config, cfgPath string, now func() time.Time) Model {
+	// Init has a value receiver, so the first fetch is marked here.
+	return Model{run: run, cfg: cfg, cfgPath: cfgPath, now: now, fetching: true, missing: map[string]time.Time{}}
+}
+
+func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), poll(), m.animate()) }
+
+func (m Model) fetch() tea.Cmd {
+	run := m.run
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+		defer cancel()
+		snap, err := kube.Fetch(ctx, run)
+		return fetchedMsg{snap, err}
+	}
+}
+
+// startFetch returns nil while a fetch is already running.
+func (m *Model) startFetch() tea.Cmd {
+	if m.fetching {
+		return nil
+	}
+	m.fetching = true
+	return m.fetch()
+}
+
+func poll() tea.Cmd {
+	return tea.Tick(pollEvery, func(time.Time) tea.Msg { return pollMsg{} })
+}
+
+// animate redraws the age every second, and faster while a spinner is showing.
+func (m Model) animate() tea.Cmd {
+	every := time.Second
+	for _, r := range m.rows() {
+		if r.d != nil && r.state == deploy.Deploying {
+			every = 150 * time.Millisecond
+		}
+	}
+	return tea.Tick(every, func(time.Time) tea.Msg { return animMsg{} })
+}
+
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case pollMsg:
+		cmd := m.startFetch()
+		return m, tea.Batch(cmd, poll())
+	case animMsg:
+		m.frame++
+		return m, m.animate()
+	case fetchedMsg:
+		m.fetched(msg)
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "q", "ctrl+c":
+			return m, tea.Quit
+		case "r":
+			cmd := m.startFetch()
+			return m, cmd
+		case "j", "down":
+			m.cursor = min(m.cursor+1, max(len(m.cfg.Services)-1, 0))
+		case "k", "up":
+			m.cursor = max(m.cursor-1, 0)
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) fetched(msg fetchedMsg) {
+	m.fetching = false
+	m.err = msg.err
+	if msg.err != nil {
+		return
+	}
+	if msg.snap.Context != m.snap.Context {
+		m.missing = map[string]time.Time{}
+	}
+	m.snap, m.synced = msg.snap, m.now()
+	for _, d := range m.snap.Deployments {
+		key := d.Namespace + "/" + d.Name
+		if d.Available >= d.Desired {
+			delete(m.missing, key)
+		} else if _, ok := m.missing[key]; !ok {
+			m.missing[key] = m.now()
+		}
+	}
+}
+
+func (m Model) View() tea.View {
+	lines := []string{m.header(), ""}
+	for i, r := range m.rows() {
+		lines = append(lines, m.renderRow(r, i == m.cursor))
+	}
+	lines = append(lines, "", m.footer())
+	v := tea.NewView(strings.Join(lines, "\n"))
+	v.AltScreen = true
+	return v
+}
