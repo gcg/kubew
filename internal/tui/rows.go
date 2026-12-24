@@ -45,10 +45,25 @@ func (m Model) rows() []row {
 				missingFor = m.now().Sub(since)
 			}
 			r.state = r.d.State(missingFor)
+			d := *r.d // shorten a copy, the snapshot keeps the full tags
+			d.Version, d.OldVersion = short(d.Version), short(d.OldVersion)
+			r.d = &d
 		}
 		out = append(out, r)
 	}
 	return out
+}
+
+// maxVersion keeps one long branch tag from pushing every row's pods to the right.
+const maxVersion = 20
+
+// short cuts the middle of a long tag, keeping the commit hash at its end.
+// Image tags are ASCII, so slicing bytes is safe.
+func short(v string) string {
+	if len(v) <= maxVersion {
+		return v
+	}
+	return v[:maxVersion-9] + "…" + v[len(v)-8:]
 }
 
 // renderRow returns one line, or two when the pane is too narrow for the pods.
