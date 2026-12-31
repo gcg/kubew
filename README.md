@@ -47,7 +47,7 @@ Run `kubew`. On the first launch it asks which services to track. It refreshes e
 
 If `kubectl` fails, the last data stays on screen, dimmed, with the error at the bottom. Data more than 18 seconds old is dimmed too.
 
-The last column is the age of the current version's ReplicaSet. A restart starts it over; a rollback to an earlier ReplicaSet shows when that one was first created.
+The last column, at the right edge of the pane, is the age of the current version's ReplicaSet. A restart starts it over; a rollback to an earlier ReplicaSet shows when that one was first created.
 
 Versions longer than 20 characters are cut in the middle, keeping the start and the last 8: `preview_fix…e2c837a9`.
 
