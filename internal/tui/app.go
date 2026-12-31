@@ -167,8 +167,9 @@ func (m Model) View() tea.View {
 		if len(m.cfg.Services) == 0 && !m.synced.IsZero() {
 			list = append(list, muted.Render("  No services tracked. Press s to choose."))
 		}
+		l := m.layout(width, inner)
 		for i, r := range m.rows() {
-			list = append(list, m.renderRow(r, i == m.cursor, width, inner)...)
+			list = append(list, m.renderRow(r, i == m.cursor, l, inner)...)
 			if i == m.cursor {
 				cursorEnd = len(list)
 			}

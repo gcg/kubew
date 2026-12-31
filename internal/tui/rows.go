@@ -45,38 +45,120 @@ func (m Model) rows() []row {
 				missingFor = m.now().Sub(since)
 			}
 			r.state = r.d.State(missingFor)
-			d := *r.d // shorten a copy, the snapshot keeps the full tags
-			d.Version, d.OldVersion = short(d.Version), short(d.OldVersion)
-			r.d = &d
 		}
 		out = append(out, r)
 	}
 	return out
 }
 
-// maxVersion keeps one long branch tag from pushing every row's pods to the right.
-const maxVersion = 20
+const (
+	// maxVersion keeps one long branch tag from pushing every row's pods to the right.
+	maxVersion = 20
+	// minVersion still leaves room for the commit hash.
+	minVersion = 12
+)
 
 // short cuts the middle of a long tag, keeping the commit hash at its end.
 // Image tags are ASCII, so slicing bytes is safe.
-func short(v string) string {
-	if len(v) <= maxVersion {
+func short(v string, limit int) string {
+	if len(v) <= limit {
 		return v
 	}
-	return v[:maxVersion-9] + "…" + v[len(v)-8:]
+	return v[:limit-9] + "…" + v[len(v)-8:]
+}
+
+// versions is the plain version column of a deployment.
+func versions(d *deploy.Deployment, limit int) string {
+	if d.OldVersion == "" {
+		return short(d.Version, limit)
+	}
+	return short(d.OldVersion, limit) + " → " + short(d.Version, limit)
+}
+
+type ageStyle int
+
+const (
+	noAge    ageStyle = iota
+	shortAge          // 14m
+	longAge           // 14 minutes ago
+)
+
+// Reserved width of the age column, so rows don't jump as the ages tick.
+var ageWidth = map[ageStyle]int{noAge: 0, shortAge: 2 + len("999d"), longAge: 2 + len("59 minutes ago")}
+
+// layout is how much detail the rows show. It is shared by all of them, so columns stay aligned.
+type layout struct {
+	bar                 bool // rollout bar instead of the pod count
+	age                 ageStyle
+	limit               int  // longest version
+	wrap                bool // rollouts put their pods on a second line
+	name, version, pods int  // column widths
+}
+
+// layout picks the most detailed layout that fits in inner columns.
+func (m Model) layout(width, inner int) layout {
+	rows := m.rows()
+	// Same threshold as ghp and promptbook for a wide pane.
+	tries := []layout{{bar: width >= 110, age: longAge, limit: maxVersion}, {age: longAge, limit: maxVersion}}
+	for limit := maxVersion; limit >= minVersion; limit-- {
+		tries = append(tries, layout{age: shortAge, limit: limit})
+	}
+	tries = append(tries, layout{limit: minVersion})
+
+	var l layout
+	for _, wrap := range []bool{false, true} {
+		for _, l = range tries {
+			l.wrap = wrap
+			if l.measure(rows) <= inner {
+				return l
+			}
+		}
+	}
+	return l
+}
+
+// measure sets the column widths and returns the width of the widest row.
+func (l *layout) measure(rows []row) int {
+	for _, r := range rows {
+		l.name = max(l.name, lipgloss.Width(r.name))
+		if r.d == nil {
+			continue
+		}
+		l.pods = max(l.pods, len(podCount(r.d)))
+		if !l.wrap || r.d.OldVersion == "" {
+			l.version = max(l.version, lipgloss.Width(versions(r.d, l.limit)))
+		}
+	}
+	left := 4 + l.name + 2 // cursor, icon, name
+	widest := left + l.version + 2 + l.pods + ageWidth[l.age]
+	for _, r := range rows {
+		switch {
+		case r.d == nil:
+		case l.wrap && r.d.OldVersion != "":
+			widest = max(widest, left+lipgloss.Width(versions(r.d, l.limit)))
+		case l.bar && r.d.OldPods > 0:
+			widest = max(widest, left+l.version+2+lipgloss.Width(rollout(r.d))+ageWidth[l.age])
+		}
+	}
+	return widest
+}
+
+func podCount(d *deploy.Deployment) string { return fmt.Sprintf("%d/%d", d.Available, d.Desired) }
+
+// rollout is the bar with the new and old pod counts.
+func rollout(d *deploy.Deployment) string {
+	return rolloutBar(d.NewPods, d.Desired) + "  " +
+		incoming.Render(fmt.Sprintf("%d new", d.NewPods)) + muted.Render(" · ") +
+		outgoing.Render(fmt.Sprintf("%d old", d.OldPods))
 }
 
 // renderRow returns one line, or two when the pane is too narrow for the pods.
-func (m Model) renderRow(r row, selected bool, width, inner int) []string {
-	nameWidth := 0
-	for _, key := range m.cfg.Services {
-		nameWidth = max(nameWidth, lipgloss.Width(strings.TrimPrefix(key, "default/")))
-	}
+func (m Model) renderRow(r row, selected bool, l layout, inner int) []string {
 	cursor := "  "
 	if selected {
 		cursor = incoming.Render("▸") + " "
 	}
-	name := r.name + strings.Repeat(" ", nameWidth-lipgloss.Width(r.name))
+	name := r.name + strings.Repeat(" ", l.name-lipgloss.Width(r.name))
 
 	icon, style, versionStyle := "●", stable, stable
 	var version, pods string
@@ -86,7 +168,7 @@ func (m Model) renderRow(r row, selected bool, width, inner int) []string {
 	case r.d == nil:
 		return []string{cursor + muted.Render("○ "+name+"  not found")}
 	default:
-		version, pods = r.d.Version, fmt.Sprintf("%d/%d", r.d.Available, r.d.Desired)
+		version, pods = short(r.d.Version, l.limit), podCount(r.d)
 	}
 	nameStyle := plain
 	switch r.state {
@@ -101,61 +183,41 @@ func (m Model) renderRow(r row, selected bool, width, inner int) []string {
 		nameStyle = nameStyle.Bold(true)
 	}
 
-	versionWidth, shown := lipgloss.Width(version), versionStyle.Render(version)
-	if r.d.OldVersion != "" {
-		versionWidth = lipgloss.Width(r.d.OldVersion + " → " + version)
+	oldVersion, shown := short(r.d.OldVersion, l.limit), versionStyle.Render(version)
+	if oldVersion != "" {
 		next := incoming
 		if r.state == deploy.Failed {
 			next = broken
 		}
-		shown = outgoing.Render(r.d.OldVersion) + muted.Render(" → ") + next.Render(version)
+		shown = outgoing.Render(oldVersion) + muted.Render(" → ") + next.Render(version)
 	} else if r.state == deploy.Deploying {
 		shown = incoming.Render(version)
 	}
-	shown += strings.Repeat(" ", max(m.versionWidth()-versionWidth, 0))
+	shown += strings.Repeat(" ", max(l.version-lipgloss.Width(shown), 0))
 
 	// Padded so the ages line up; a rollout bar is wider and simply pushes its own age out.
-	podsWidth := 0
-	for _, other := range m.rows() {
-		if other.d != nil {
-			podsWidth = max(podsWidth, len(fmt.Sprintf("%d/%d", other.d.Available, other.d.Desired)))
+	if l.bar && r.d.OldPods > 0 {
+		pods = rollout(r.d)
+	}
+	if l.age != noAge && !r.d.Deployed.IsZero() {
+		ago := m.now().Sub(r.d.Deployed)
+		text := since(ago)
+		if l.age == shortAge {
+			text = sinceShort(ago)
 		}
-	}
-	// Same threshold as ghp and promptbook for a wide pane.
-	if width >= 110 && r.d.OldPods > 0 {
-		pods = rolloutBar(r.d.NewPods, r.d.Desired) + "  " +
-			incoming.Render(fmt.Sprintf("%d new", r.d.NewPods)) + muted.Render(" · ") +
-			outgoing.Render(fmt.Sprintf("%d old", r.d.OldPods))
-	}
-	if !r.d.Deployed.IsZero() {
-		pods += strings.Repeat(" ", max(podsWidth-lipgloss.Width(pods), 0)) + "  " + muted.Render(since(m.now().Sub(r.d.Deployed)))
+		pods += strings.Repeat(" ", max(l.pods-lipgloss.Width(pods), 0)) + "  " + muted.Render(text)
 	}
 	out := style.Render(icon) + " " + nameStyle.Render(name) + "  " + shown
 	// Old data must not look current, whether the fetch failed or is still hanging.
 	if m.err != nil || m.now().Sub(m.synced) > fetchTimeout+pollEvery {
-		out = staleRow.Render(icon + " " + name + "  " + strings.TrimSpace(r.d.OldVersion+" "+version))
+		out = staleRow.Render(icon + " " + name + "  " + strings.TrimSpace(oldVersion+" "+version))
 		pods = staleRow.Render(ansi.Strip(pods))
 	}
 	out = cursor + out
-	if lipgloss.Width(out)+2+lipgloss.Width(pods) <= inner {
+	if !(l.wrap && oldVersion != "") && lipgloss.Width(out)+2+lipgloss.Width(pods) <= inner {
 		return []string{out + "  " + pods}
 	}
 	return []string{out, "    " + pods}
-}
-
-func (m Model) versionWidth() int {
-	w := 0
-	for _, r := range m.rows() {
-		if r.d == nil {
-			continue
-		}
-		v := r.d.Version
-		if r.d.OldVersion != "" {
-			v = r.d.OldVersion + " → " + v
-		}
-		w = max(w, lipgloss.Width(v))
-	}
-	return w
 }
 
 // rolloutBar is ten cells: blue for new pods, yellow for the rest.
@@ -205,6 +267,12 @@ func since(d time.Duration) string {
 		unit += "s"
 	}
 	return fmt.Sprintf("%d %s ago", n, unit)
+}
+
+// sinceShort is since for narrow panes: "14m" for "14 minutes ago".
+func sinceShort(d time.Duration) string {
+	n, unit, _ := strings.Cut(since(d), " ")
+	return n + unit[:1]
 }
 
 func (m Model) footer() string {
