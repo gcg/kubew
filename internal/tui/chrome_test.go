@@ -129,6 +129,35 @@ func TestLongRolloutFitsTheAvailableWidth(t *testing.T) {
 	}
 }
 
+// A thin line separates the services: every row but the last is underlined, gaps included.
+func TestRowsAreUnderlinedExceptTheLast(t *testing.T) {
+	for _, width := range []int{140, 80, 40} {
+		m := deployingModel(t, width, 30)
+		inner := width - 2 - 2*paneHorizontalPadding(width)
+		l := m.layout(width, inner)
+		for _, r := range m.rows() {
+			lines := m.renderRow(r, false, l, inner)
+			got := underline(lines[len(lines)-1], inner)
+			if w := lipgloss.Width(got); w != inner {
+				t.Errorf("width %d: underlined %s is %d wide, want %d", width, r.name, w, inner)
+			}
+			if resets := strings.Count(got, "\x1b[m"); strings.Count(got, underlineOn) != resets {
+				t.Errorf("width %d: a color reset ends the line early: %q", width, got)
+			}
+		}
+		if n := len(strings.Split(m.View().Content, "\n")); n != 30 {
+			t.Errorf("width %d: view is %d lines, want 30", width, n)
+		}
+		for _, line := range strings.Split(m.View().Content, "\n") {
+			for name, want := range map[string]bool{"api": true, "sdk": true, "widget": false} {
+				if strings.Contains(line, name) && strings.Contains(line, underlineOn) != want {
+					t.Errorf("width %d: %s underlined = %v, want %v", width, name, !want, want)
+				}
+			}
+		}
+	}
+}
+
 // Ages end where the section line above them ends, at every width and during a rollout.
 func TestAgesEndAtTheRightEdge(t *testing.T) {
 	c := &clock{}

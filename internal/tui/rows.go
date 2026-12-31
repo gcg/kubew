@@ -226,6 +226,16 @@ func (m Model) renderRow(r row, selected bool, l layout, inner int) []string {
 	return []string{out, withAge("    " + pods)}
 }
 
+// underlineOn starts an underline in the muted color, whatever the color of the text.
+const underlineOn = "\x1b[4;58;5;8m"
+
+// underline draws a thin line under s, across width columns, without using a row of its own.
+// The styles inside s end with a full reset, so the underline is turned back on after each one.
+func underline(s string, width int) string {
+	s += strings.Repeat(" ", max(width-lipgloss.Width(s), 0))
+	return underlineOn + strings.ReplaceAll(s, "\x1b[m", "\x1b[m"+underlineOn) + "\x1b[m"
+}
+
 // rolloutBar is ten cells: blue for new pods, yellow for the rest.
 func rolloutBar(newPods, desired int) string {
 	filled := 0
