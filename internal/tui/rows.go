@@ -195,29 +195,35 @@ func (m Model) renderRow(r row, selected bool, l layout, inner int) []string {
 	}
 	shown += strings.Repeat(" ", max(l.version-lipgloss.Width(shown), 0))
 
-	// Padded so the ages line up; a rollout bar is wider and simply pushes its own age out.
 	if l.bar && r.d.OldPods > 0 {
 		pods = rollout(r.d)
 	}
+	age, ageStyle := "", muted
 	if l.age != noAge && !r.d.Deployed.IsZero() {
 		ago := m.now().Sub(r.d.Deployed)
-		text := since(ago)
+		age = since(ago)
 		if l.age == shortAge {
-			text = sinceShort(ago)
+			age = sinceShort(ago)
 		}
-		pods += strings.Repeat(" ", max(l.pods-lipgloss.Width(pods), 0)) + "  " + muted.Render(text)
 	}
 	out := style.Render(icon) + " " + nameStyle.Render(name) + "  " + shown
 	// Old data must not look current, whether the fetch failed or is still hanging.
 	if m.err != nil || m.now().Sub(m.synced) > fetchTimeout+pollEvery {
 		out = staleRow.Render(icon + " " + name + "  " + strings.TrimSpace(oldVersion+" "+version))
-		pods = staleRow.Render(ansi.Strip(pods))
+		pods, ageStyle = staleRow.Render(ansi.Strip(pods)), staleRow
 	}
 	out = cursor + out
-	if !(l.wrap && oldVersion != "") && lipgloss.Width(out)+2+lipgloss.Width(pods) <= inner {
-		return []string{out + "  " + pods}
+	// The age sits at the right edge, whatever the rest of the row looks like.
+	withAge := func(s string) string {
+		if age == "" {
+			return s
+		}
+		return s + strings.Repeat(" ", max(inner-lipgloss.Width(s)-len(age), 2)) + ageStyle.Render(age)
 	}
-	return []string{out, "    " + pods}
+	if one := withAge(out + "  " + pods); !(l.wrap && oldVersion != "") && lipgloss.Width(one) <= inner {
+		return []string{one}
+	}
+	return []string{out, withAge("    " + pods)}
 }
 
 // rolloutBar is ten cells: blue for new pods, yellow for the rest.

@@ -128,3 +128,32 @@ func TestLongRolloutFitsTheAvailableWidth(t *testing.T) {
 		}
 	}
 }
+
+// Ages end where the section line above them ends, at every width and during a rollout.
+func TestAgesEndAtTheRightEdge(t *testing.T) {
+	c := &clock{}
+	m := newModel(c, "default/api", "default/widget")
+	snap := snapshot(t, gke, api, svc{name: "widget", tag: "v1.4.12", old: "v1.4.11", desired: 10, available: 10})
+	snap.Deployments[0].Deployed = c.now().Add(-49 * time.Hour)
+	snap.Deployments[1].Deployed = c.now().Add(-14 * time.Minute)
+	m = send(m, fetchedMsg{snap: snap})
+	for width := 40; width <= 140; width++ {
+		m = send(m, tea.WindowSizeMsg{Width: width, Height: 30})
+		ages := 0
+		for _, l := range strings.Split(view(m), "\n")[3:] {
+			l = strings.TrimSuffix(l, "│")
+			text := strings.TrimRight(l, " ")
+			if !strings.HasSuffix(text, "2 days ago") && !strings.HasSuffix(text, "14 minutes ago") &&
+				!strings.HasSuffix(text, " 2d") && !strings.HasSuffix(text, " 14m") {
+				continue
+			}
+			ages++
+			if gap := len(l) - len(text); gap != paneHorizontalPadding(width) {
+				t.Errorf("width %d: %d columns left after the age: %q", width, gap, l)
+			}
+		}
+		if ages != 2 && (ages != 0 || width >= 60) { // narrow panes may hide them all
+			t.Errorf("width %d: %d ages shown, want 2:\n%s", width, ages, view(m))
+		}
+	}
+}
