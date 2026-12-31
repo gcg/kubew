@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -133,15 +134,19 @@ func TestLongRolloutFitsTheAvailableWidth(t *testing.T) {
 func TestRowsAreUnderlinedExceptTheLast(t *testing.T) {
 	for _, width := range []int{140, 80, 40} {
 		m := deployingModel(t, width, 30)
+		if strings.Contains(m.View().Content, "\x1b[4") {
+			t.Errorf("width %d: lines drawn before the background is known", width)
+		}
+		m = send(m, tea.BackgroundColorMsg{Color: color.White})
 		inner := width - 2 - 2*paneHorizontalPadding(width)
 		l := m.layout(width, inner)
 		for _, r := range m.rows() {
 			lines := m.renderRow(r, false, l, inner)
-			got := underline(lines[len(lines)-1], inner)
+			got := underline(lines[len(lines)-1], m.rowLine, inner)
 			if w := lipgloss.Width(got); w != inner {
 				t.Errorf("width %d: underlined %s is %d wide, want %d", width, r.name, w, inner)
 			}
-			if resets := strings.Count(got, "\x1b[m"); strings.Count(got, underlineOn) != resets {
+			if resets := strings.Count(got, "\x1b[m"); strings.Count(got, m.rowLine) != resets {
 				t.Errorf("width %d: a color reset ends the line early: %q", width, got)
 			}
 		}
@@ -150,10 +155,21 @@ func TestRowsAreUnderlinedExceptTheLast(t *testing.T) {
 		}
 		for _, line := range strings.Split(m.View().Content, "\n") {
 			for name, want := range map[string]bool{"api": true, "sdk": true, "widget": false} {
-				if strings.Contains(line, name) && strings.Contains(line, underlineOn) != want {
+				if strings.Contains(line, name) && strings.Contains(line, m.rowLine) != want {
 					t.Errorf("width %d: %s underlined = %v, want %v", width, name, !want, want)
 				}
 			}
+		}
+	}
+}
+
+func TestRowLineStaysCloseToTheBackground(t *testing.T) {
+	for bg, want := range map[color.RGBA]string{
+		{R: 240, G: 235, B: 190, A: 255}: "\x1b[4;58;2;216;211;171m",
+		{R: 30, G: 30, B: 32, A: 255}:    "\x1b[4;58;2;50;50;52m",
+	} {
+		if got := rowLine(tea.BackgroundColorMsg{Color: bg}); got != want {
+			t.Errorf("rowLine(%v) = %q, want %q", bg, got, want)
 		}
 	}
 }
