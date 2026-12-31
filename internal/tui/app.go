@@ -40,6 +40,7 @@ type Model struct {
 	fetching bool
 	missing  map[string]time.Time // since when a deployment has had too few pods
 
+	rowLine                      string // underline between services, empty until the background color is known
 	cursor, frame, width, height int
 	picker                       *picker // nil while the list is showing
 }
@@ -49,7 +50,9 @@ func New(run kube.Runner, cfg config.Config, cfgPath string, now func() time.Tim
 	return Model{run: run, cfg: cfg, cfgPath: cfgPath, now: now, fetching: true, missing: map[string]time.Time{}}
 }
 
-func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), poll(), m.animate()) }
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(m.fetch(), poll(), m.animate(), tea.RequestBackgroundColor)
+}
 
 func (m Model) fetch() tea.Cmd {
 	run := m.run
@@ -89,9 +92,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		m.rowLine = rowLine(msg)
 	case pollMsg:
 		cmd := m.startFetch()
-		return m, tea.Batch(cmd, poll())
+		// Asked again each time, because the terminal can switch between light and dark.
+		return m, tea.Batch(cmd, poll(), tea.RequestBackgroundColor)
 	case animMsg:
 		m.frame++
 		return m, m.animate()
@@ -170,8 +176,8 @@ func (m Model) View() tea.View {
 		l := m.layout(width, inner)
 		for i, r := range m.rows() {
 			lines := m.renderRow(r, i == m.cursor, l, inner)
-			if last := len(lines) - 1; i < len(m.cfg.Services)-1 {
-				lines[last] = underline(lines[last], inner)
+			if last := len(lines) - 1; m.rowLine != "" && i < len(m.cfg.Services)-1 {
+				lines[last] = underline(lines[last], m.rowLine, inner)
 			}
 			list = append(list, lines...)
 			if i == m.cursor {

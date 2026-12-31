@@ -49,7 +49,7 @@ If `kubectl` fails, the last data stays on screen, dimmed, with the error at the
 
 The last column, at the right edge of the pane, is the age of the current version's ReplicaSet. A restart starts it over; a rollback to an earlier ReplicaSet shows when that one was first created.
 
-A thin underline separates the services. Terminals without colored underlines draw it in the color of the text.
+A faint line separates the services, in a shade close to your terminal's background. Terminals that don't report their background color show no lines.
 
 Versions longer than 20 characters are cut in the middle, keeping the start and the last 8: `preview_fix…e2c837a9`.
 
