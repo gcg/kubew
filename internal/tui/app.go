@@ -169,7 +169,11 @@ func (m Model) View() tea.View {
 		}
 		l := m.layout(width, inner)
 		for i, r := range m.rows() {
-			list = append(list, m.renderRow(r, i == m.cursor, l, inner)...)
+			lines := m.renderRow(r, i == m.cursor, l, inner)
+			if last := len(lines) - 1; i < len(m.cfg.Services)-1 {
+				lines[last] = underline(lines[last], inner)
+			}
+			list = append(list, lines...)
 			if i == m.cursor {
 				cursorEnd = len(list)
 			}
