@@ -81,3 +81,50 @@ func TestLongListScrollsToTheCursor(t *testing.T) {
 		t.Errorf("view is %d lines", n)
 	}
 }
+
+// One long rollout must not make some of the other rows wrap: the whole list gets compact instead.
+func TestLongRolloutFitsTheAvailableWidth(t *testing.T) {
+	c := &clock{}
+	m := newModel(c, "default/api", "default/api-stage", "default/platform", "default/widget-cache")
+	snap := snapshot(t, gke,
+		svc{name: "api", tag: "v13.23.0", desired: 14, available: 14},
+		svc{name: "api-stage", tag: "preview_docs-new_42f53aa5", old: "preview_docs-old_3732f2bb", desired: 4, available: 4},
+		svc{name: "platform", tag: "v3.2.32", desired: 2, available: 2},
+		svc{name: "widget-cache", tag: "v1.0.18", desired: 5, available: 5})
+	for i, ago := range []time.Duration{9 * time.Minute, 15 * time.Second, 14 * time.Minute, 24 * time.Hour} {
+		snap.Deployments[i].Deployed = c.now().Add(-ago)
+	}
+	m = send(m, fetchedMsg{snap: snap})
+	for width := 30; width <= 140; width++ {
+		m = send(m, tea.WindowSizeMsg{Width: width, Height: 30})
+		out := view(m)
+		for _, l := range strings.Split(out, "\n") {
+			if w := lipgloss.Width(l); w > width {
+				t.Errorf("width %d: line is %d wide: %q", width, w, l)
+			}
+		}
+		column := -1
+		for name, pods := range map[string]string{"● api ": "14/14", "● platform": "2/2", "● widget-cache": "5/5"} {
+			for _, l := range strings.Split(out, "\n") {
+				if !strings.Contains(l, name) {
+					continue
+				}
+				before, _, found := strings.Cut(l, pods)
+				at := lipgloss.Width(before)
+				if width >= 40 && (!found || column >= 0 && at != column) {
+					t.Errorf("width %d: pods wrapped or out of line:\n%s", width, out)
+				}
+				column = at
+			}
+		}
+		if got := line(t, m, "api-stage"); width >= 60 && !strings.Contains(got, "4/4") && !strings.Contains(got, "3 new · 1 old") {
+			t.Errorf("width %d: rollout wrapped:\n%s", width, out)
+		}
+	}
+	for width, want := range map[int]string{95: "14 minutes ago", 80: "14m", 66: "14m", 52: "14m"} {
+		m = send(m, tea.WindowSizeMsg{Width: width, Height: 30})
+		if got := line(t, m, "platform"); !strings.Contains(got, "2/2 "+want) {
+			t.Errorf("width %d: row = %q, want age %q", width, got, want)
+		}
+	}
+}
