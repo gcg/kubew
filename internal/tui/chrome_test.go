@@ -111,7 +111,7 @@ func TestLongRolloutFitsTheAvailableWidth(t *testing.T) {
 					continue
 				}
 				before, _, found := strings.Cut(l, pods)
-				at := lipgloss.Width(before)
+				at := lipgloss.Width(before + pods)
 				if width >= 40 && (!found || column >= 0 && at != column) {
 					t.Errorf("width %d: pods wrapped or out of line:\n%s", width, out)
 				}
@@ -122,7 +122,7 @@ func TestLongRolloutFitsTheAvailableWidth(t *testing.T) {
 			t.Errorf("width %d: rollout wrapped:\n%s", width, out)
 		}
 	}
-	for width, want := range map[int]string{95: "14 minutes ago", 80: "14m", 66: "14m", 52: "14m"} {
+	for width, want := range map[int]string{95: "14 minutes ago", 80: "14 minutes ago", 66: "14m", 52: "14m"} {
 		m = send(m, tea.WindowSizeMsg{Width: width, Height: 30})
 		if got := line(t, m, "platform"); !strings.Contains(got, "2/2 "+want) {
 			t.Errorf("width %d: row = %q, want age %q", width, got, want)
@@ -159,6 +159,28 @@ func TestRowsAreUnderlinedExceptTheLast(t *testing.T) {
 					t.Errorf("width %d: %s underlined = %v, want %v", width, name, !want, want)
 				}
 			}
+		}
+	}
+}
+
+// A rollout widens the version column; the pod counts of the other rows must not move.
+func TestPodCountsStayPutWhenARolloutStarts(t *testing.T) {
+	const tag = "preview_docs-new_42f53aa5"
+	for width := 80; width <= 140; width++ {
+		m := newModel(&clock{}, "default/api", "default/api-stage")
+		m = send(m, tea.WindowSizeMsg{Width: width, Height: 30})
+		column := func(old string) int {
+			m = send(m, fetchedMsg{snap: snapshot(t, gke, api, svc{name: "api-stage", tag: tag, old: old, desired: 4, available: 4})})
+			for _, l := range strings.Split(view(m), "\n") {
+				if before, _, ok := strings.Cut(l, "10/10"); ok {
+					return lipgloss.Width(before)
+				}
+			}
+			t.Fatalf("width %d: no pod count in:\n%s", width, view(m))
+			return 0
+		}
+		if before, during := column(""), column("preview_docs-old_3732f2bb"); before != during {
+			t.Errorf("width %d: pods moved from column %d to %d", width, before, during)
 		}
 	}
 }

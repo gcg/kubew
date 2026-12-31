@@ -55,7 +55,7 @@ Versions longer than 20 characters are cut in the middle, keeping the start and 
 
 In panes 110 columns or wider, a rollout also shows a progress bar.
 
-When the rows don't fit the pane, all of them get more compact together: the bar goes first, then ages shorten (`14m`), then versions are cut further (down to 12 characters), then ages are hidden. Only if that is still too wide does a rollout put its pods on a second line.
+When the rows don't fit the pane, all of them get more compact together: the bar goes first, then versions are cut further (down to 12 characters), then ages shorten (`14m`), then ages are hidden. Only if that is still too wide does a rollout put its pods on a second line.
 
 ## Configuration
 

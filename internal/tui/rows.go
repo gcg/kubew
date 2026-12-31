@@ -100,9 +100,12 @@ type layout struct {
 func (m Model) layout(width, inner int) layout {
 	rows := m.rows()
 	// Same threshold as ghp and promptbook for a wide pane.
-	tries := []layout{{bar: width >= 110, age: longAge, limit: maxVersion}, {age: longAge, limit: maxVersion}}
-	for limit := maxVersion; limit >= minVersion; limit-- {
-		tries = append(tries, layout{age: shortAge, limit: limit})
+	tries := []layout{{bar: width >= 110, age: longAge, limit: maxVersion}}
+	// Versions are cut before ages, because a narrower age column would move the pods.
+	for _, age := range []ageStyle{longAge, shortAge} {
+		for limit := maxVersion; limit >= minVersion; limit-- {
+			tries = append(tries, layout{age: age, limit: limit})
+		}
 	}
 	tries = append(tries, layout{limit: minVersion})
 
@@ -214,17 +217,13 @@ func (m Model) renderRow(r row, selected bool, l layout, inner int) []string {
 		pods, ageStyle = staleRow.Render(ansi.Strip(pods)), staleRow
 	}
 	out = cursor + out
-	// The age sits at the right edge, whatever the rest of the row looks like.
-	withAge := func(s string) string {
-		if age == "" {
-			return s
-		}
-		return s + strings.Repeat(" ", max(inner-lipgloss.Width(s)-len(age), 2)) + ageStyle.Render(age)
+	// Pods and age are anchored to the right edge, so a longer version doesn't move them.
+	right := pods + strings.Repeat(" ", max(ageWidth[l.age]-len(age), 0)) + ageStyle.Render(age)
+	gap := inner - lipgloss.Width(out) - lipgloss.Width(right)
+	if !(l.wrap && oldVersion != "") && gap >= 2 {
+		return []string{out + strings.Repeat(" ", gap) + right}
 	}
-	if one := withAge(out + "  " + pods); !(l.wrap && oldVersion != "") && lipgloss.Width(one) <= inner {
-		return []string{one}
-	}
-	return []string{out, withAge("    " + pods)}
+	return []string{out, strings.Repeat(" ", max(inner-lipgloss.Width(right), 4)) + right}
 }
 
 // rowLine starts an underline that is only just visible on the terminal's background.
